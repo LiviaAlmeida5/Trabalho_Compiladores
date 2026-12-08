@@ -35,11 +35,13 @@ int houve_erro_lexico = 0;
 
 /* Classes básicas de lexemas. */
 tipo "int"|"float"
-relop "<="|">="|"=="|"<>"|"<"|">"
+relop_igualdade "=="|"<>"
+relop_ordem "<="|">="|"<"|">"
 digit [0-9]
 letter [A-Za-z]
 delim [ \t]
-number {digit}+(\.{digit}+)?
+numero_inteiro {digit}+
+numero_decimal {digit}+\.{digit}+
 id {letter}({letter}|{digit})*
 
 /* Comentários válidos são ignorados; o terceiro padrão detecta falta de fechamento. */
@@ -106,12 +108,18 @@ other .
 "}"             { linha_token = yylineno; coluna_token = column_number; column_number += yyleng; return FECHA_CHAVES; } // FECHA_CHAVES
 
     /* Operadores relacionais.*/
-{relop}         {
+{relop_igualdade} {
                     linha_token = yylineno;
                     coluna_token = column_number;
                     column_number += yyleng;
-                    return RELOP;
-                } // RELOP
+                    return RELOP_IGUALDADE;
+                } // RELOP_IGUALDADE
+{relop_ordem}   {
+                    linha_token = yylineno;
+                    coluna_token = column_number;
+                    column_number += yyleng;
+                    return RELOP_ORDEM;
+                } // RELOP_ORDEM
 
     /* Tipos da linguagem.*/
 {tipo}          {
@@ -142,12 +150,18 @@ other .
                     column_number += yyleng;
                     return ID;
                 } // ID             
-{number}        {
+{numero_inteiro} {
                     linha_token = yylineno;
                     coluna_token = column_number;
                     column_number += yyleng;
-                    return NUMERO;
-                } // NUMERO
+                    return NUMERO_INTEIRO;
+                } // NUMERO_INTEIRO
+{numero_decimal} {
+                    linha_token = yylineno;
+                    coluna_token = column_number;
+                    column_number += yyleng;
+                    return NUMERO_DECIMAL;
+                } // NUMERO_DECIMAL
 
     /* Espaços e tabulações avançam a coluna; nova linha a reinicia. */
 \n              { column_number = 1; }

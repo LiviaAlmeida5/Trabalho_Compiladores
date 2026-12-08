@@ -18,10 +18,10 @@ int houve_erro_sintatico = 0;
 %}
 
 /* Tokens */
-%token TIPO ID NUMERO
+%token TIPO ID NUMERO_INTEIRO NUMERO_DECIMAL
 %token IF ELSE WHILE PRINT READ
 %token MAIS MENOS MULT DIV MOD ATRIBUICAO
-%token RELOP E OU NAO
+%token RELOP_IGUALDADE RELOP_ORDEM E OU NAO
 %token PONTO_VIRGULA VIRGULA ABRE_PARENTESES FECHA_PARENTESES
 %token ABRE_CHAVES FECHA_CHAVES
 %token ERRO_LEX
@@ -29,7 +29,8 @@ int houve_erro_sintatico = 0;
 /* Precedência crescente e associatividade dos operadores. */
 %left OU
 %left E
-%left RELOP
+%left RELOP_IGUALDADE
+%left RELOP_ORDEM
 %left MAIS MENOS
 %left MULT DIV MOD
 %right NAO MENOS_UN
@@ -122,7 +123,8 @@ bloco
 expressao
     : expressao OU expressao
     | expressao E expressao
-    | expressao RELOP expressao
+    | expressao RELOP_IGUALDADE expressao
+    | expressao RELOP_ORDEM expressao
     | expressao MAIS expressao
     | expressao MENOS expressao
     | expressao MULT expressao
@@ -132,7 +134,8 @@ expressao
     | MENOS expressao %prec MENOS_UN
     | ABRE_PARENTESES expressao FECHA_PARENTESES
     | ID
-    | NUMERO
+    | NUMERO_INTEIRO
+    | NUMERO_DECIMAL
     ;
 
 %%
