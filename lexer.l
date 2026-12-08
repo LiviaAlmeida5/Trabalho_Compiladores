@@ -5,10 +5,6 @@
 /*−−−−−−−−−−−−−−−−−−−−−−−−−− Definições −−−−−−−−−−−−−−−−−−−−−−−−−−*/
 #include<stdio.h>
 #include<string.h>
-
-/* O Bison gera este cabeçalho com os códigos dos tokens e os tipos de yylval.
- * O retorno de yylex informa qual token foi reconhecido. Quando a regra
- * precisa de dados adicionais, o Flex preenche yylval antes de devolvê-lo. */
 #include "parser.tab.h"
 
 /* Limites usados pela tabela de símbolos. */
@@ -24,9 +20,7 @@ typedef struct{
     char lexema[MAX_TAMANHO_ID + 1]; 
 } Simbolo;
 
-/* A tabela armazena cada grafia de identificador uma vez. O índice é enviado
- * no token ID e posicao indica a próxima entrada livre. O parser controla as
- * declarações, os tipos e os escopos associados a esses índices. */
+/* A tabela armazena somente os identificadores encontrados. */
 Simbolo tabela_simbolo[MAX_IDS];
 int posicao = 0;
 
@@ -36,13 +30,10 @@ int column_number = 1;
 /* Integração: posição do último token devolvido ao analisador sintático. */
 int linha_token = 1;
 int coluna_token = 1;
-/* O parser consulta este indicador ao decidir se pode exibir o IR. */
 int houve_erro_lexico = 0;
 %}
 
-/* Classes básicas de lexemas. {nome} reutiliza um padrão definido nesta seção.
- * Um identificador começa com letra e pode continuar com letras ou dígitos.
- * O ponto separa os literais decimais dos inteiros. */
+/* Classes básicas de lexemas. */
 tipo "int"|"float"
 relop_igualdade "=="|"<>"
 relop_ordem "<="|">="|"<"|">"
@@ -67,16 +58,9 @@ other .
 /*−−−−−−−−−−−−−−−−−−−−−−−−−−−−− Regras −−−−−−−−−−−−−−−−−−−−−−−−−−−−−*/
 %}
 
-    /* O Flex escolhe o padrão que reconhece mais caracteres. Em caso de
-     * empate, escolhe a regra que aparece primeiro. Por isso, as palavras
-     * reservadas e os tipos aparecem antes da regra de identificadores. */
-
-    /* Comentários não produzem tokens. A regra de comentário de uma linha
-     * deixa a quebra para a regra de nova linha, que reinicia a coluna. */
+    /* Comentários não produzem tokens, mas atualizam a posição de leitura. */
 {comentario_multiplas_linhas}   { coluna_comentario_multilinha();}
 {comentario_multiplas_linhas_sem_fechamento}   {
-                                                    /* O Flex já contou as quebras de linha.
-                                                     * Desconta cada uma para localizar a abertura. */
                                                     int linha_inicio = yylineno;
 
                                                     for (int i = 0; i < yyleng; i++) {
@@ -100,14 +84,14 @@ other .
 "print"         { return token(PRINT); } // PRINT
 "read"          { return token(READ); } // READ
 
-    /* Operadores aritméticos. Cada token leva a grafia usada para gerar o IR. */
+    /* Operadores aritméticos. */
 "+"             { return operador(MAIS, "+"); } // MAIS
 "-"             { return operador(MENOS, "-"); } // MENOS
 "*"             { return operador(MULT, "*"); } // MULT
 "/"             { return operador(DIV, "/"); } // DIV
 "%"             { return operador(MOD, "%"); } // MOD
 
-    /* A posição de = permite apontar uma atribuição de tipo incompatível. */
+    /* Operador de atribuição. */
 "="             { return operador(ATRIBUICAO, "="); } // ATRIBUICAO
  
     /* Operadores lógicos. */
@@ -123,8 +107,7 @@ other .
 "{"             { return token(ABRE_CHAVES); } // ABRE_CHAVES
 "}"             { return token(FECHA_CHAVES); } // FECHA_CHAVES
 
-    /* Igualdade e ordem têm tokens distintos para o parser aplicar a precedência.
-     * Dentro de cada grupo, a grafia identifica a operação exata no IR. */
+    /* Operadores relacionais.*/
 {relop_igualdade} {
                     if (yytext[0] == '=') {
                         return operador(RELOP_IGUALDADE, "==");
@@ -144,7 +127,7 @@ other .
                     return operador(RELOP_ORDEM, ">=");
                 }
 
-    /* TIPO serve para int e float. O atributo indica qual tipo declarar. */
+    /* Tipos da linguagem.*/
 {tipo}          {
                     if (yytext[0] == 'i') {
                         yylval.tipo = INTEIRO;
@@ -152,7 +135,7 @@ other .
                         yylval.tipo = DECIMAL;
                     }
                     return token(TIPO);
-                } // TIPÓ
+                } // TIPO
 
 {id}            {
                     int valor_token_id = inserir_tabela(yytext);
@@ -160,26 +143,28 @@ other .
                     linha_token = yylineno;
                     coluna_token = column_number;
 
-                    /* Valores negativos indicam falha no cadastro. Se o índice
-                     * for válido, o parser recebe o índice e a posição no arquivo. */
+                    /* O atributo de ID é a posição do lexema na tabela. */
                     if (valor_token_id == -1) {
                         houve_erro_lexico = 1;
                         fprintf(yyout, "Erro: número máximo de IDs atingido (%d) na linha %d e coluna %d. Entrada -> \"%s\"\n", MAX_IDS, yylineno, column_number, yytext);
                         column_number = column_number + yyleng;
+                        
                         return ERRO_LEX;
                     } else if(valor_token_id == -2) {
                         houve_erro_lexico = 1;
                         fprintf(yyout, "Erro: o identificador excede o limite de %d caracteres na linha %d e coluna %d. Entrada -> \"%s\"\n", MAX_TAMANHO_ID, yylineno, column_number, yytext);
                         column_number = column_number + yyleng;
+                        
                         return ERRO_LEX;
                     }
+                    
                     yylval.identificador.id = valor_token_id;
                     yylval.identificador.posicao.linha = linha_token;
                     yylval.identificador.posicao.coluna = coluna_token;
+                    
                     return token(ID);
                 } // ID             
-    /* Guarda a grafia fora de yytext, que muda na próxima leitura do Flex.
-     * O código do token permite ao parser distinguir 10 de 10.0. */
+    /* Separação dos tokens de inteiro e decimal para permitir a distinção no parser. */
 {numero_inteiro} {
                     yylval.texto = guardar_texto(yytext);
                     return token(NUMERO_INTEIRO);
@@ -217,7 +202,7 @@ int token(int codigo) {
     return codigo;
 }
 
-/* Guarda a grafia e o início do operador no atributo que o parser vai receber. */
+/* Guarda o lexema e o início do operador no atributo que o parser vai receber. */
 int operador(int codigo, const char *texto) {
     yylval.operador.texto = texto;
     yylval.operador.posicao.linha = yylineno;
@@ -225,7 +210,7 @@ int operador(int codigo, const char *texto) {
     return token(codigo);
 }
 
-/* Recupera a grafia pelo índice recebido no token ID. */
+/* Recuperao lexema pelo índice recebido no token ID. */
 const char *nome_id(int id) {
     return tabela_simbolo[id].lexema;
 }
@@ -257,7 +242,7 @@ int inserir_tabela(char *lexema){
     if(strlen(lexema) > MAX_TAMANHO_ID) return -2;
 
     strncpy(tabela_simbolo[posicao].lexema, lexema, sizeof(tabela_simbolo[posicao].lexema) - 1);
-    /* Reserva o último caractere para encerrar a string. */
+
     tabela_simbolo[posicao].lexema[sizeof(tabela_simbolo[posicao].lexema) - 1] = '\0';
     return posicao++;
 } 
