@@ -210,7 +210,7 @@ int operador(int codigo, const char *texto) {
     return token(codigo);
 }
 
-/* Recuperao lexema pelo índice recebido no token ID. */
+/* Recupera o lexema pelo índice recebido no token ID. */
 const char *nome_id(int id) {
     return tabela_simbolo[id].lexema;
 }

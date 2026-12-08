@@ -1,10 +1,9 @@
-/* O Bison copia estes tipos para parser.tab.h, que também é incluído pelo Flex. */
 %code requires {
     /* Linha e coluna em que o Flex reconheceu o token. */
     typedef struct { int linha, coluna; } Posicao;
     /* Índice na tabela do Flex e posição desta ocorrência do nome. */
     typedef struct { int id; Posicao posicao; } Identificador;
-    /* Grafia do operador e posição usada nos diagnósticos. */
+    /* Lexema do operador e posição usada nos diagnósticos. */
     typedef struct { const char *texto; Posicao posicao; } Operador;
     /* Tipos da linguagem. INVALIDO indica que a análise já encontrou um erro. */
     typedef enum { INVALIDO, INTEIRO, DECIMAL } Tipo;
@@ -39,7 +38,6 @@
     /* Cada entrada liga o índice léxico ao escopo, ao tipo e ao endereço da variável. */
     typedef struct { int id, nivel; Expressao valor; } Declaracao;
     
-    /* Variáveis auxiliares para indicar se houve erro sintático ou semântico. */
     #define MAX_INSTRUCOES 100000
     Quadrupla codigo[MAX_INSTRUCOES];
     
@@ -48,11 +46,12 @@
     
     /* Gera endereços únicos mesmo quando dois blocos declaram o mesmo nome. */
     int numero_declaracao = 0;
-    /* Quantidade de entradas visíveis. As declarações do bloco atual ficam no fim do vetor. */
+    /* Quantidade de entradas visíveis. */
     int ativas = 0;
     int instrucoes = 0;
     int temporarios = 0;
     int rotulos = 0;
+    /* Variáveis auxiliares para indicar se houve erro sintático ou semântico. */
     int houve_erro_sintatico = 0;
     int houve_erro_semantico = 0;
     int nivel = 0;
@@ -73,9 +72,6 @@
     const Expressao erro = {INVALIDO, NULL};
     %}
     
-    /* A união lista os tipos de valores que o Bison guarda para tokens e regras.
-    * O Flex escreve o atributo em yylval. As marcas entre < > selecionam o
-    * campo usado por cada token (%token) ou não terminal (%type). */
    %union {
     Tipo tipo;
     Identificador identificador;
@@ -113,9 +109,6 @@
 
 %%
 
-/* O programa é uma sequência de declarações e comandos.
-* Nas ações, $1, $2 etc. acessam os valores dos símbolos da direita e
-* $$ define o valor da regra. Uma ação no meio da regra também ocupa uma posição. */
 programa
 : lista_itens
 ;
@@ -134,7 +127,6 @@ item
     ;
 
 /* Declarações */
-/* Guarda o tipo antes de reconhecer os nomes da lista, como em int a, b;. */
 declaracao
     : TIPO { tipo_declarado = $1; } lista_declaradores PONTO_VIRGULA
     ;
@@ -144,14 +136,12 @@ lista_declaradores
     | lista_declaradores VIRGULA declarador
     ;
 
-/* Um nome pode vir sozinho ou receber um valor inicial com as regras de atribuição. */
 declarador
     : nome_declarado
     | nome_declarado ATRIBUICAO expressao
       { atribuir($1, $3, $2.posicao); }
     ;
 
-/* Cadastra o nome no escopo atual antes de analisar seu inicializador. */
 nome_declarado
     : ID { $$ = declarar($1); }
     ;
@@ -166,7 +156,6 @@ comando
     | bloco
     ;
 
-/* Busca o destino e usa a posição de = se os tipos forem incompatíveis. */
 atribuicao
     : ID ATRIBUICAO expressao PONTO_VIRGULA
       {
@@ -175,13 +164,11 @@ atribuicao
       }
     ;
 
-/* %prec IFX permite que ELSE se associe ao IF aberto mais próximo. */
 condicional
     : teste_if item %prec IFX { emitir(":", NULL, NULL, $1); }
     | alternativa item        { emitir(":", NULL, NULL, $1); }
     ;
 
-/* Se a condição for zero, desvia para o else ou para o fim do if. */
 teste_if
     : IF ABRE_PARENTESES expressao FECHA_PARENTESES
       {
@@ -190,7 +177,6 @@ teste_if
       }
     ;
 
-/* O ramo verdadeiro salta sobre o else. O rótulo falso marca o início da alternativa. */
 alternativa
     : teste_if item ELSE
       {
@@ -200,7 +186,6 @@ alternativa
       }
     ;
 
-/* Ao terminar o corpo, volta ao início do teste e marca a saída do laço. */
 repeticao
     : teste_while item
       {
@@ -209,7 +194,6 @@ repeticao
       }
     ;
 
-/* Marca o início antes de gerar a condição, para recalculá-la a cada volta. */
 inicio_while
     : WHILE
       {
@@ -218,7 +202,6 @@ inicio_while
       }
     ;
 
-/* Gera o desvio de saída e devolve os dois rótulos à regra de repetição. */
 teste_while
     : inicio_while ABRE_PARENTESES expressao FECHA_PARENTESES
       {
@@ -228,13 +211,11 @@ teste_while
       }
     ;
 
-/* O IR imprime o valor produzido pela expressão. */
 impressao
     : PRINT ABRE_PARENTESES expressao FECHA_PARENTESES PONTO_VIRGULA
       { emitir("print", $3.endereco, NULL, NULL); }
     ;
 
-/* A leitura grava no endereço de uma variável declarada. */
 leitura
     : READ ABRE_PARENTESES ID FECHA_PARENTESES PONTO_VIRGULA
       {
@@ -253,20 +234,12 @@ bloco
       }
     ;
 
-/* Entra no novo escopo assim que reconhece a chave de abertura. */
+/* Entra no novo escopo quando reconhece ABRE_CHAVES. */
 abertura
     : ABRE_CHAVES { nivel = nivel + 1; }
     ;
 
-/*
- * Expressão
- * As ações de OU e E emitem os desvios antes de analisar o operando direito.
- * $<logico>3 recupera o contexto guardado pela ação intermediária.
- * Operações binárias recebem 1 quando são comparações e 0 quando são aritméticas.
- * Parênteses repassam o valor interno. IDs e números fornecem tipo e endereço.
- * As declarações de precedência acima resolvem as ambiguidades.
- * MENOS_UN distingue quando MENOS representa sinal de negativo ao invés da subtração de duas expressões.
- */
+/* Expressão */
 expressao
     : expressao OU { $<logico>$ = iniciar_logico($1, 1); } expressao { $$ = terminar_logico($<logico>3, $4, 1); }
     | expressao E  { $<logico>$ = iniciar_logico($1, 0); } expressao { $$ = terminar_logico($<logico>3, $4, 0); }
@@ -292,21 +265,25 @@ expressao
 /* Encerra a compilação quando um limite ou falha de memória impede continuar. */
 void falha(const char *mensagem) {
     fprintf(stderr, "Erro de compilação: %s.\n", mensagem);
+    
     exit(EXIT_FAILURE);
 }
 
+/* Função para copiar textos. */
 const char *guardar_texto(const char *texto) {
-    /* A cópia permanece válida até o fim da compilação deste arquivo. */
     char *copia = strdup(texto);
+    
     if (copia == NULL) {
         falha("memória insuficiente");
     }
+    
     return copia;
 }
 
-/* Registra um erro semântico e usa a posição guardada pelo Flex. */
+/* Registra um erro semântico e usa a posição guardada pelo lexer. */
 void diagnostico(Posicao pos, const char *mensagem, const char *nome) {
     houve_erro_semantico = 1;
+    
     fprintf(stderr, "Erro semântico na linha %d, coluna %d: %s '%s'.\n",
             pos.linha, pos.coluna, mensagem, nome);
 }
@@ -317,13 +294,17 @@ Expressao declarar(Identificador nome) {
     for (int i = ativas - 1; i >= 0 && declaracoes[i].nivel == nivel; i = i - 1) {
         if (declaracoes[i].id == nome.id) {
             diagnostico(nome.posicao, "redeclarado no mesmo escopo", nome_id(nome.id));
+            
             return erro;
         }
     }
+    
     if (ativas == MAX_DECLARACOES_ATIVAS) {
         diagnostico(nome.posicao, "limite de declarações ativas atingido em", nome_id(nome.id));
+        
         return erro;
     }
+    
     char endereco[128]; /* ID de até 100 caracteres, separador e número. */
     Expressao valor;
     numero_declaracao = numero_declaracao + 1;
@@ -334,6 +315,7 @@ Expressao declarar(Identificador nome) {
     declaracoes[ativas].nivel = nivel;
     declaracoes[ativas].valor = valor;
     ativas = ativas + 1;
+    
     return valor;
 }
 
@@ -344,7 +326,9 @@ Expressao buscar(Identificador nome) {
             return declaracoes[i].valor;
         }
     }
+    
     diagnostico(nome.posicao, "identificador não declarado", nome_id(nome.id));
+    
     return erro;
 }
 
@@ -353,6 +337,7 @@ void fechar_escopo(void) {
     while (ativas > 0 && declaracoes[ativas - 1].nivel == nivel) {
         ativas = ativas - 1;
     }
+    
     nivel = nivel - 1;
 }
 
@@ -360,17 +345,20 @@ void fechar_escopo(void) {
 /* Cria nomes como L1 para rótulos e t1 para temporários. */
 const char *numerado(char prefixo, int numero) {
     char nome[32];
+    
     sprintf(nome, "%c%d", prefixo, numero);
+    
     return guardar_texto(nome);
 }
 
-/* Reserva um rótulo para servir de destino de um desvio. */
+/* Cria um rótulo(label). */
 const char *rotulo(void) {
     rotulos = rotulos + 1;
+    
     return numerado('L', rotulos);
 }
 
-/* Reserva um endereço para guardar o resultado de uma operação. */
+/* Reserva um temporário para guardar o resultado de uma operação. */
 Expressao temporario(Tipo tipo) {
     Expressao resultado;
     temporarios = temporarios + 1;
@@ -379,7 +367,7 @@ Expressao temporario(Tipo tipo) {
     return resultado;
 }
 
-/* Acrescenta a instrução ao vetor. O IR só é impresso após uma análise válida. */
+/* Acrescenta a instrução ao vetor de IR */
 void emitir(const char *op, const char *a, const char *b, const char *destino) {
     if (houve_erro_semantico || houve_erro_sintatico || houve_erro_lexico) return;
     if (instrucoes == MAX_INSTRUCOES) {
@@ -415,44 +403,62 @@ Expressao binario(Operador op, Expressao a, Expressao b, int comparacao) {
     if (a.tipo == INVALIDO || b.tipo == INVALIDO) {
         return erro;
     }
+    
     Tipo comum = INTEIRO;
+    
     if (a.tipo == DECIMAL || b.tipo == DECIMAL) {
         comum = DECIMAL;
     }
+    
     if (op.texto[0] == '%' && comum != INTEIRO) {
         diagnostico(op.posicao, "operandos devem ser inteiros para", op.texto);
+        
         return erro;
     }
+    
     Expressao esquerda = alargar(a, comum);
     Expressao direita = alargar(b, comum);
     Tipo tipo_resultado = comum;
+    
     if (comparacao) {
         tipo_resultado = INTEIRO;
     }
+    
     Expressao resultado = temporario(tipo_resultado);
+    
     emitir(op.texto, esquerda.endereco, direita.endereco, resultado.endereco);
+    
     return resultado;
 }
 
 /* Verifica se o valor cabe no tipo do destino e gera a cópia após a conversão necessária. */
 void atribuir(Expressao destino, Expressao valor, Posicao pos) {
-    if (destino.tipo == INVALIDO || valor.tipo == INVALIDO) return;
+    if (destino.tipo == INVALIDO || valor.tipo == INVALIDO) 
+        return;
+    
     if (destino.tipo == INTEIRO && valor.tipo == DECIMAL) {
         diagnostico(pos, "atribuição de float a int em", "=");
+        
         return;
     }
+    
     Expressao valor_convertido = alargar(valor, destino.tipo);
+    
     emitir("=", valor_convertido.endereco, NULL, destino.endereco);
 }
 
 /* Em OU, pula o segundo operando se o primeiro for verdadeiro. Em E, pula se for falso. */
 Logico iniciar_logico(Expressao a, int disjuncao) {
     Logico c = {erro, NULL};
+    
     if (a.tipo == INVALIDO) {
         return c;
     }
+    
     c.valor = temporario(INTEIRO);
+    
     c.fim = rotulo();
+    
     if (disjuncao) {
         emitir("=", "1", NULL, c.valor.endereco);
         const char *direita = rotulo();
@@ -463,6 +469,7 @@ Logico iniciar_logico(Expressao a, int disjuncao) {
         emitir("=", "0", NULL, c.valor.endereco);
         emitir("ifFalse", a.endereco, NULL, c.fim);
     }
+    
     return c;
 }
 
@@ -471,6 +478,7 @@ Expressao terminar_logico(Logico c, Expressao b, int disjuncao) {
     if (c.valor.tipo == INVALIDO || b.tipo == INVALIDO) {
         return erro;
     }
+    
     if (disjuncao) {
         const char *falso = rotulo();
         emitir("ifFalse", b.endereco, NULL, falso);
@@ -481,15 +489,19 @@ Expressao terminar_logico(Logico c, Expressao b, int disjuncao) {
         emitir("ifFalse", b.endereco, NULL, c.fim);
         emitir("=", "1", NULL, c.valor.endereco);
     }
+    
     emitir(":", NULL, NULL, c.fim);
+    
     return c.valor;
 }
 
 /* Formata as instruções do vetor na ordem em que foram geradas. */
 void imprimir_ir(void) {
     printf("\n===== CÓDIGO INTERMEDIÁRIO =====\n");
+    
     for (int i = 0; i < instrucoes; i = i + 1) {
         Quadrupla q = codigo[i];
+        
         if (q.b != NULL) {
             printf("%s = %s %s %s\n", q.destino, q.a, q.op, q.b);
         } else if (strcmp(q.op, "=") == 0) {
@@ -508,7 +520,6 @@ void imprimir_ir(void) {
     }
 }
 
-/* O Bison chama esta função quando o próximo token não se encaixa na gramática. */
 void yyerror(const char *mensagem) {
     houve_erro_sintatico = 1;
 
@@ -520,7 +531,6 @@ void yyerror(const char *mensagem) {
     }
 }
 
-/* Abre o arquivo, chama o parser e decide o resultado da compilação. */
 int main(int argc, char *argv[]) {
     int resultado;
 
