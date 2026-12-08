@@ -1,5 +1,8 @@
 int a = 1;
 float b;
+float c;
+
+c = 1;
 
 read(a);
 read(b);
@@ -12,16 +15,14 @@ if (a >= 18) {
 }
 
 /* Exemplo de repeticao */
-while (a > 0) {
+while (a > 0 > -1) {
     print(a);
     a = a - 1;
 }
 
 print(a);
 
-int a = 1, b, c = a + 2;
-
-if (a >= 18)
+if (a <> 18)
     if(a <= 12)
     a = 1;
     else 
