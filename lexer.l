@@ -79,9 +79,9 @@ other .
                                                      * Desconta cada uma para localizar a abertura. */
                                                     int linha_inicio = yylineno;
 
-                                                    for (int i = 0; i < yyleng; i = i + 1) {
+                                                    for (int i = 0; i < yyleng; i++) {
                                                         if (yytext[i] == '\n') {
-                                                            linha_inicio = linha_inicio - 1;
+                                                            linha_inicio--;
                                                         }
                                                     }
 
@@ -232,11 +232,11 @@ const char *nome_id(int id) {
 
 void coluna_comentario_multilinha(void){
     /* Calcula a coluna após um comentário que pode conter novas linhas. */
-    for(int i=0; i<yyleng; i = i + 1){
+    for(int i=0; i<yyleng; i++){
         if(yytext[i]=='\n'){
             column_number = 1;
         }else{
-            column_number = column_number + 1;
+            column_number++;
         }
     }
 }
@@ -244,7 +244,7 @@ void coluna_comentario_multilinha(void){
 int inserir_tabela(char *lexema){
     /* Reutiliza um ID existente ou insere um novo identificador. */
    
-    for(int i=0; i<posicao; i = i + 1){
+    for(int i=0; i<posicao; i++){
         if(strcmp(tabela_simbolo[i].lexema, lexema) == 0){
             return i;
         }
@@ -259,8 +259,7 @@ int inserir_tabela(char *lexema){
     strncpy(tabela_simbolo[posicao].lexema, lexema, sizeof(tabela_simbolo[posicao].lexema) - 1);
     /* Reserva o último caractere para encerrar a string. */
     tabela_simbolo[posicao].lexema[sizeof(tabela_simbolo[posicao].lexema) - 1] = '\0';
-    posicao = posicao + 1;
-    return posicao - 1;
+    return posicao++;
 } 
 
 void imprimir_tabela_simbolos() {
@@ -269,7 +268,7 @@ void imprimir_tabela_simbolos() {
     printf("%-5s | %-30s\n", "ID", "LEXEMA");
     printf("--------------------------------------\n");
 
-    for (int i = 0; i < posicao; i = i + 1) {
+    for (int i = 0; i < posicao; i++) {
         printf("%-5d | %-30s\n", i, tabela_simbolo[i].lexema);
     }
 
